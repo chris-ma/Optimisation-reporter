@@ -80,6 +80,9 @@ function makeTurndown() {
 /** Ordered list of content blocks for the visual page map. */
 function pageBlocks($, root) {
   const blocks = [];
+  // Full text for the LLM reading view, capped so huge pages stay a sane payload.
+  let budget = 150000;
+  const take = (t, max) => { const out = t.slice(0, Math.min(max, Math.max(0, budget))); budget -= out.length; return out; };
   const SEL = 'nav,h1,h2,h3,h4,h5,h6,p,ul,ol,table,img,picture,figure,video,iframe,form,blockquote,pre,dl';
   root.find(SEL).each((_, el) => {
     if (blocks.length >= 220) return false;
@@ -102,6 +105,7 @@ function pageBlocks($, root) {
     const b = { tag, region: region ? region.toLowerCase() : 'body', hidden };
     if (/^h\d$/.test(tag)) {
       b.text = clean($el.text()).slice(0, 140);
+      b.full = take(clean($el.text()), 400);
       b.level = Number(tag[1]);
       b.issue = b.text ? null : 'Empty heading';
     } else if (tag === 'img' || tag === 'picture' || tag === 'figure') {
@@ -120,12 +124,15 @@ function pageBlocks($, root) {
     } else if (tag === 'table') {
       b.text = clean($el.find('caption,th').first().text() || $el.text()).slice(0, 120);
       b.rows = $el.find('tr').length;
+      b.list = $el.find('tr').slice(0, 12).map((_, tr) => take($(tr).find('th,td').map((_, c) => clean($(c).text())).get().join(' | '), 300)).get();
     } else if (tag === 'ul' || tag === 'ol' || tag === 'dl') {
       b.items = $el.children('li,dt').length;
       b.text = clean($el.children().first().text()).slice(0, 120);
+      b.list = $el.children('li,dt,dd').slice(0, 30).map((_, li) => take(clean($(li).text()), 300)).get();
       if (b.items === 0) return;
     } else {
       b.text = clean($el.text()).slice(0, 160);
+      b.full = take(clean($el.text()), 2000);
       b.words = words($el.text());
       if (!b.text) return;
     }

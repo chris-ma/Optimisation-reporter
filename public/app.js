@@ -457,6 +457,7 @@
              <div class="meter-track" role="img" aria-label="${vis}% visible without JavaScript"><div class="meter-fill" style="width:${vis}%"></div></div>
              <div class="meter-legend"><span><span class="measured">${n(L.rawWords)}</span> words in raw HTML, what AI crawlers get</span><span><span class="measured">${n(L.renderedWords)}</span> words after rendering, what Google gets</span></div>`}
       </section>
+      ${llmView(r)}
       <section class="raised section">
         <div class="toolbar">
           <div><h2>What an LLM reads</h2><p class="section-sub">The raw HTML as Markdown, roughly what an AI fetcher hands the model, navigation and boilerplate included.</p></div>
@@ -466,6 +467,123 @@
       </section>
       ${checksSection(r.checks.filter((c) => c.area === 'aeo'), 'LLM and AI answer checks', 'Access, machine readability, answer readiness and trust signals.')}`;
   }
+  /* ---------- LLM reading view ---------- */
+  const READERS = [
+    { id: 'ai', label: 'Any AI crawler', note: 'Reads raw HTML, no JavaScript' },
+    { id: 'OAI-SearchBot', label: 'ChatGPT search' },
+    { id: 'ChatGPT-User', label: 'ChatGPT, on request' },
+    { id: 'Claude-SearchBot', label: 'Claude search' },
+    { id: 'Claude-User', label: 'Claude, on request' },
+    { id: 'PerplexityBot', label: 'Perplexity' },
+    { id: 'GPTBot', label: 'GPTBot (training)' },
+    { id: 'ClaudeBot', label: 'ClaudeBot (training)' },
+    { id: 'Googlebot', label: 'Googlebot', js: true, note: 'Runs JavaScript' },
+  ];
+
+  function readerAccess(r, id) {
+    if (id === 'ai') return { blocked: false };
+    const c = r.llm.crawlers.find((x) => x.token === id);
+    if (c && !c.allowed) return { blocked: true, why: `robots.txt blocks ${id}${c.rule ? ` with “${c.rule}”` : ''}.` };
+    const live = r.llm.botFetch.find((b) => b.name.toLowerCase() === id.toLowerCase());
+    if (live && live.status !== 200) return { blocked: true, why: `The server answered ${id}'s user-agent with ${live.status ? 'HTTP ' + live.status : 'an error'}, so it never receives the page.` };
+    return { blocked: false };
+  }
+
+  // How one block reads for one reader: ok (green), bad (red) or neutral.
+  function blockVerdict(b, reader, access) {
+    if (access.blocked) return { v: 'bad', why: 'Not reachable: this reader is blocked.' };
+    if (b.state === 'js-only') return reader.js ? { v: 'ok' } : { v: 'bad', why: 'Added by JavaScript after load. AI crawlers read only the raw HTML, so they never see this.' };
+    if (b.state === 'hidden-ui') return { v: 'neutral', why: 'Hidden from visitors but present in the HTML, so LLMs still read it.' };
+    if (b.state === 'fail' || b.state === 'hidden') return { v: 'bad', why: b.issue || 'Not readable by crawlers.' };
+    return { v: 'ok' };
+  }
+
+  function llmBlock(b, reader, access) {
+    const { v, why } = blockVerdict(b, reader, access);
+    const hl = (t) => `<span class="hl">${esc(t)}</span>`;
+    const txt = b.full || b.text || '';
+    let body;
+    if (/^h\d$/.test(b.tag)) {
+      const lvl = Math.min(6, Math.max(3, b.level + 2));
+      body = `<h${lvl} class="lv-h lv-h${b.level}"><span class="lv-tag">H${b.level}</span>${txt ? hl(txt) : '<span class="hl">(empty heading)</span>'}</h${lvl}>`;
+    } else if (b.tag === 'img') {
+      body = `<p class="lv-ph">${hl(b.text ? `[Image: ${b.text}]` : b.decorative ? '[Decorative image, skipped]' : '[Image with no alt text. The LLM gets nothing here.]')}</p>`;
+    } else if (b.tag === 'iframe' || b.tag === 'video') {
+      body = `<p class="lv-ph">${hl(`[Embedded ${b.tag === 'video' ? 'video' : 'content'}${b.text ? `: ${b.text}` : ''}. Not read.]`)}</p>`;
+    } else if (b.tag === 'nav') {
+      body = `<p class="lv-ph">${hl(`[Navigation, ${b.items} links: ${b.text}${b.items > 8 ? ', …' : ''}]`)}</p>`;
+    } else if (b.tag === 'form') {
+      body = `<p class="lv-ph">${hl(`[Form: ${b.text}]`)}</p>`;
+    } else if (b.tag === 'table') {
+      const rows = b.list && b.list.length ? b.list : [b.text];
+      body = `<div class="lv-table">${rows.map((row) => `<div>${hl(row)}</div>`).join('')}${b.rows > rows.length ? `<div class="lv-more">… ${b.rows - rows.length} more rows</div>` : ''}</div>`;
+    } else if (b.tag === 'ul' || b.tag === 'ol' || b.tag === 'dl') {
+      const items = b.list && b.list.length ? b.list : [b.text];
+      const t = b.tag === 'ol' ? 'ol' : 'ul';
+      body = `<${t} class="lv-list">${items.map((it) => `<li>${hl(it)}</li>`).join('')}${b.items > items.length ? `<li class="lv-more">… ${b.items - items.length} more</li>` : ''}</${t}>`;
+    } else if (b.tag === 'blockquote') {
+      body = `<blockquote class="lv-quote">${hl(txt)}</blockquote>`;
+    } else if (b.tag === 'pre') {
+      body = `<pre class="lv-pre">${hl(txt)}</pre>`;
+    } else {
+      body = `<p>${hl(txt)}</p>`;
+    }
+    const note = v === 'ok' || access.blocked ? '' : `<p class="lv-note">${sicon(v === 'bad' ? 'fail' : 'info')}<span>${esc(why)}</span></p>`;
+    return `<div class="lv-block lv-${v}" data-v="${v}">${body}${note}</div>`;
+  }
+
+  function llmDoc(r, readerId) {
+    const reader = READERS.find((x) => x.id === readerId) || READERS[0];
+    const access = readerAccess(r, reader.id);
+    const blocks = r.pageMap;
+    const verdicts = blocks.map((b) => blockVerdict(b, reader, access).v);
+    const wc = (b) => (b.full || b.text || '').split(/\s+/).filter(Boolean).length + (b.list ? b.list.join(' ').split(/\s+/).filter(Boolean).length : 0);
+    const totalW = blocks.reduce((a, b) => a + wc(b), 0) || 1;
+    const okW = blocks.reduce((a, b, i) => a + (verdicts[i] !== 'bad' ? wc(b) : 0), 0);
+    const okN = verdicts.filter((v) => v !== 'bad').length, badN = verdicts.filter((v) => v === 'bad').length;
+    const L = r.llm;
+    const head = (label, val, missing) => `<div class="lv-block lv-${access.blocked || !val ? 'bad' : 'ok'}" data-v="${access.blocked || !val ? 'bad' : 'ok'}">
+      <p class="lv-meta"><span class="lv-tag">${label}</span>${val ? `<span class="hl">${esc(val)}</span>` : `<span class="hl">${missing}</span>`}</p></div>`;
+    return `
+      ${access.blocked ? `<p class="lv-banner">${sicon('fail')}<span><b>${esc(reader.label)} cannot reach this page.</b> ${esc(access.why)} Everything below is unreachable for it.</span></p>` : ''}
+      <div class="lv-stats">
+        <span><b class="measured t-pass">${okN}</b> blocks readable</span>
+        <span><b class="measured t-fail">${badN}</b> blocks unreadable or unreachable</span>
+        <span><b class="measured">${Math.round((okW / totalW) * 100)}%</b> of the words reach ${esc(reader.id === 'ai' ? 'AI crawlers' : reader.label)}</span>
+      </div>
+      <article class="lv-doc" id="lvDoc">
+        ${head('Title', L.title, 'No title tag')}
+        ${head('Description', L.description, 'No meta description')}
+        ${blocks.length ? blocks.map((b) => llmBlock(b, reader, access)).join('') : '<p class="empty">No readable content in the HTML. An LLM would get an empty page.</p>'}
+      </article>`;
+  }
+
+  function llmView(r) {
+    const L = r.llm;
+    const btn = (rd, i) => {
+      const a = readerAccess(r, rd.id);
+      return `<button class="filter" type="button" data-reader="${esc(rd.id)}" aria-pressed="${i === 0}" title="${esc(rd.note || (a.blocked ? a.why : 'Allowed'))}">${sicon(a.blocked ? 'fail' : 'pass', a.blocked ? 'Blocked' : 'Allowed')}${esc(rd.label)}</button>`;
+    };
+    return `<section class="raised section">
+      <div class="toolbar">
+        <div>
+          <h2>The page as an LLM reads it</h2>
+          <p class="section-sub">${L.rendering.ran
+            ? 'The rendered page, block by block. Green is text the LLM receives; red is text it cannot read or reach. Pick a crawler to see its view.'
+            : 'Built from the raw HTML, because JavaScript rendering did not run here; content added by JavaScript cannot be checked. Green is text the LLM receives; red is text it cannot read or reach.'}</p>
+        </div>
+        <label class="check-toggle"><input type="checkbox" id="lvOnlyBad"><span>Show only red</span></label>
+      </div>
+      <div class="filters" role="group" aria-label="Choose which crawler's view to show">${READERS.map(btn).join('')}</div>
+      <ul class="legend lv-legend">
+        <li><span class="lv-swatch lv-ok"></span>The LLM receives this</li>
+        <li><span class="lv-swatch lv-bad"></span>Cannot be read or reached</li>
+        <li><span class="lv-swatch lv-neutral"></span>Hidden from visitors, still read</li>
+      </ul>
+      <div id="lvBody">${llmDoc(r, 'ai')}</div>
+    </section>`;
+  }
+
   function highlightMd(md) {
     return esc(md || '(No readable text in the raw HTML. AI crawlers see an empty page.)')
       .replace(/^(#{1,6} .*)$/gm, '<span class="h">$1</span>')
@@ -557,6 +675,14 @@
       document.body.append(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     });
+    const lvBody = $('#lvBody'), lvOnly = $('#lvOnlyBad');
+    const lvApply = () => { if (lvBody) lvBody.classList.toggle('only-bad', !!lvOnly?.checked); };
+    results.querySelectorAll('[data-reader]').forEach((b) => b.addEventListener('click', () => {
+      results.querySelectorAll('[data-reader]').forEach((x) => x.setAttribute('aria-pressed', x === b));
+      lvBody.innerHTML = llmDoc(report, b.dataset.reader);
+      lvApply();
+    }));
+    if (lvOnly) lvOnly.addEventListener('change', lvApply);
     results.querySelectorAll('[data-filter]').forEach((b) => b.addEventListener('click', () => {
       results.querySelectorAll('[data-filter]').forEach((x) => x.setAttribute('aria-pressed', x === b));
       const f = b.dataset.filter;
