@@ -18,10 +18,18 @@
     ai: '<rect x="4" y="6" width="16" height="12" rx="3"/><path d="M9 11v2M15 11v2M12 3v3"/>',
     list: '<path d="M9 6h12M9 12h12M9 18h12M4 6h.5M4 12h.5M4 18h.5"/>',
     chev: '<path d="M6 9l6 6 6-6"/>',
+    todo: '<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M8 12.5l2.5 2.5L16 9.5"/>',
   };
   const svg = (p, cls = '') => `<svg viewBox="0 0 24 24" class="${cls}" aria-hidden="true">${p}</svg>`;
   const sicon = (state, label) => `<span class="sicon s-${state}" role="img" aria-label="${esc(label || STATUS_LABEL[state] || state)}"></span>`;
   const areaChip = (a) => `<span class="chip area">${a === 'seo' ? 'Search' : 'AI'}</span>`;
+  const ISSUE = ['fail', 'hidden', 'warn'];
+  const IMPACT_WEIGHT = { high: 3, medium: 2, low: 1 };
+  const STATUS_SCORE = { pass: 1, warn: 0.5, hidden: 0.25, fail: 0 };
+  // Same ranking the server uses for "Fix first": impact weight x shortfall.
+  const priority = (c) => IMPACT_WEIGHT[c.impact] * (1 - STATUS_SCORE[c.status]);
+  const rankIssues = (checks) => checks.filter((c) => ISSUE.includes(c.status))
+    .sort((a, b) => priority(b) - priority(a) || IMPACT_WEIGHT[b.impact] - IMPACT_WEIGHT[a.impact] || STATUS_SCORE[a.status] - STATUS_SCORE[b.status]);
   const n = (x) => Number(x || 0).toLocaleString('en-AU');
 
   const form = $('#form'), urlInput = $('#url'), errorEl = $('#error'), hero = $('#hero');
@@ -85,11 +93,13 @@
       ${bottomLine(r)}
       <nav class="tabs" role="tablist" aria-label="Report sections">
         ${tabBtn('map', 'Page as a whole', ICONS.map, null, true)}
+        ${tabBtn('fix', 'Issues to fix', ICONS.todo, r.counts.all, false, true)}
         ${tabBtn('search', 'Search engines', ICONS.search, r.counts.seo)}
         ${tabBtn('ai', 'LLMs and AI answers', ICONS.ai, r.counts.aeo)}
         ${tabBtn('all', 'All checks', ICONS.list, r.counts.all)}
       </nav>
       <div class="panel" id="panel-map" role="tabpanel">${mapPanel(r)}</div>
+      <div class="panel" id="panel-fix" role="tabpanel" hidden>${fixPanel(r)}</div>
       <div class="panel" id="panel-search" role="tabpanel" hidden>${searchPanel(r)}</div>
       <div class="panel" id="panel-ai" role="tabpanel" hidden>${aiPanel(r)}</div>
       <div class="panel" id="panel-all" role="tabpanel" hidden>${allPanel(r)}</div>`;
@@ -98,21 +108,23 @@
     window.scrollTo({ top: 0 });
   }
 
-  function tabBtn(id, label, icon, counts, selected = false) {
-    const bad = counts ? counts.fail + counts.hidden : 0;
-    const chip = counts ? `<span class="chip ${bad ? 's-fail' : 's-pass'}">${bad ? `${bad} issues` : 'Clear'}</span>` : '';
+  function tabBtn(id, label, icon, counts, selected = false, all = false) {
+    const bad = counts ? counts.fail + counts.hidden + (all ? counts.warn : 0) : 0;
+    const chip = counts ? `<span class="chip ${bad ? (all ? 's-warn' : 's-fail') : 's-pass'}">${bad ? (all ? bad : `${bad} issues`) : 'Clear'}</span>` : '';
     return `<button class="tab" role="tab" type="button" data-tab="${id}" aria-selected="${selected}">${svg(icon)}${label}${chip}</button>`;
   }
 
   const tone = (score) => (score >= 85 ? 'pass' : score >= 45 ? 'warn' : 'fail');
 
-  function reading(label, score, grade, counts, lead = false) {
+  function reading(label, score, grade, counts, lead = false, area = 'all') {
     const total = counts.pass + counts.warn + counts.fail + counts.hidden;
+    const issues = counts.warn + counts.fail + counts.hidden;
     return `<div class="${lead ? 'lead-reading' : ''}">
       <span class="lbl">${label}</span>
       <span class="reading">${score}<small>/100</small></span>
       <span><span class="chip s-${grade.tone}">${esc(grade.label)}</span></span>
       <span class="reading-note">${counts.pass} of ${total} checks working</span>
+      ${issues ? `<button class="issue-link" type="button" data-open-fix data-area="${area}">See ${issues} ${issues === 1 ? 'issue' : 'issues'}</button>` : ''}
     </div>`;
   }
 
@@ -131,8 +143,8 @@
       </div>
       <div class="readings">
         ${reading('Overall', r.scores.overall, r.grades.overall, c, true)}
-        ${reading('Search engines', r.scores.seo, r.grades.seo, r.counts.seo)}
-        ${reading('LLMs and AI answers', r.scores.aeo, r.grades.aeo, r.counts.aeo)}
+        ${reading('Search engines', r.scores.seo, r.grades.seo, r.counts.seo, false, 'seo')}
+        ${reading('LLMs and AI answers', r.scores.aeo, r.grades.aeo, r.counts.aeo, false, 'aeo')}
       </div>
       <div class="dist">
         <div class="dist-bar" role="img" aria-label="${c.pass} working, ${c.warn} need work, ${c.fail} not working, ${c.hidden} not visible">
@@ -141,28 +153,150 @@
         </div>
         <ul class="legend">
           <li>${sicon('pass')}<b>${c.pass}</b> working</li>
-          <li>${sicon('warn')}<b>${c.warn}</b> need work</li>
-          <li>${sicon('fail')}<b>${c.fail}</b> not working</li>
-          <li>${sicon('hidden')}<b>${c.hidden}</b> not visible to crawlers</li>
+          ${legendIssue('warn', c.warn, 'need work')}
+          ${legendIssue('fail', c.fail, 'not working')}
+          ${legendIssue('hidden', c.hidden, 'not visible to crawlers')}
         </ul>
       </div>
     </section>`;
   }
 
+  function legendIssue(status, count, label) {
+    const inner = `${sicon(status)}<b>${count}</b> ${label}`;
+    return count
+      ? `<li><button class="legend-btn" type="button" data-open-fix data-status="${status}" aria-label="List the ${count} ${esc(label)} issues">${inner}</button></li>`
+      : `<li>${inner}</li>`;
+  }
+
   function bottomLine(r) {
     const s = r.summary;
     const [working, holding, fix] = s.pillars;
-    const item = (pt) => `<li><span class="pt">${areaChip(pt.area)}<span>${esc(pt.title)}</span></span><span class="pd">${esc(pt.detail)}</span></li>`;
-    const list = (p, ordered) => (p.points.length ? `<${ordered ? 'ol' : 'ul'}>${p.points.map(item).join('')}</${ordered ? 'ol' : 'ul'}>` : '<p class="empty">Nothing to show.</p>');
+    const body = (pt) => `<span class="pt">${areaChip(pt.area)}<span>${esc(pt.title)}</span></span><span class="pd">${esc(pt.detail)}</span>`;
+    const item = (pt, linked) => (linked && pt.id
+      ? `<li><button class="pillar-link" type="button" data-open-fix data-id="${esc(pt.id)}">${body(pt)}</button></li>`
+      : `<li>${body(pt)}</li>`);
+    const list = (p, ordered, linked) => (p.points.length ? `<${ordered ? 'ol' : 'ul'}>${p.points.map((pt) => item(pt, linked)).join('')}</${ordered ? 'ol' : 'ul'}>` : '<p class="empty">Nothing to show.</p>');
     return `<section class="raised section">
       <h2>Bottom line</h2>
       <p class="answer">${esc(s.answer)}</p>
       <div class="panels pillars">
         <div class="pillar"><h3>${sicon('pass')}What is working</h3>${list(working)}</div>
-        <div class="pillar"><h3>${sicon('fail')}What is holding it back</h3>${list(holding)}</div>
-        <div class="pillar"><h3>${sicon('warn', 'Priority')}Fix first, in order</h3>${list(fix, true)}</div>
+        <div class="pillar"><h3>${sicon('fail')}What is holding it back</h3>${list(holding, false, true)}</div>
+        <div class="pillar"><h3>${sicon('warn', 'Priority')}Fix first, in order</h3>${list(fix, true, true)}</div>
       </div>
+      ${(holding.points.length || fix.points.length) ? `<button class="btn btn--primary see-all" type="button" data-open-fix>${svg(ICONS.todo)}See all ${r.counts.all.warn + r.counts.all.fail + r.counts.all.hidden} issues as a checklist</button>` : ''}
     </section>`;
+  }
+
+  /* ---------- Fix list ---------- */
+  const doneKey = (r) => 'or-done:' + r.url;
+  const loadDone = (r) => { try { return new Set(JSON.parse(localStorage.getItem(doneKey(r)) || '[]')); } catch { return new Set(); } };
+  const saveDone = (r, set) => { try { localStorage.setItem(doneKey(r), JSON.stringify([...set])); } catch { /* private mode */ } };
+
+  function fixPanel(r) {
+    const issues = rankIssues(r.checks);
+    if (!issues.length) return `<section class="raised section"><h2>Issues to fix</h2><p class="empty">No issues found. Every check is working.</p></section>`;
+    const done = loadDone(r);
+    const count = (k, v) => issues.filter((c) => c[k] === v).length;
+    const sf = (key, label) => (count('status', key) ? `<button class="filter" type="button" data-ff="${key}" aria-pressed="false">${sicon(key)}${label}<span class="n">${count('status', key)}</span></button>` : '');
+    const af = (key, label) => (count('area', key) ? `<button class="filter" type="button" data-fa="${key}" aria-pressed="false">${label}<span class="n">${count('area', key)}</span></button>` : '');
+    return `<section class="raised section">
+      <div class="fix-head">
+        <div>
+          <h2>Issues to fix</h2>
+          <p class="section-sub">Every problem found, ranked by impact. Tick each one off as you fix it; ticks are saved in this browser for this URL.</p>
+        </div>
+        <div class="fix-actions">
+          <button class="btn" type="button" id="copyFix">Copy checklist</button>
+          <button class="btn" type="button" id="csvFix">Download CSV</button>
+        </div>
+      </div>
+      <div class="fix-progress">
+        <div class="meter-track" aria-hidden="true"><span id="fixBar"></span></div>
+        <span class="measured" id="fixCount" aria-live="polite"></span>
+      </div>
+      <div class="fix-filters">
+        <div class="filters" role="group" aria-label="Filter issues by status">
+          <button class="filter" type="button" data-ff="all" aria-pressed="true">All issues<span class="n">${issues.length}</span></button>
+          ${sf('fail', 'Not working')}${sf('hidden', 'Not visible')}${sf('warn', 'Needs work')}
+        </div>
+        <div class="filters" role="group" aria-label="Filter issues by area">
+          <button class="filter" type="button" data-fa="all" aria-pressed="true">Search and AI</button>
+          ${af('seo', 'Search engines')}${af('aeo', 'LLMs and AI')}
+        </div>
+        <label class="check-toggle"><input type="checkbox" id="hideDone"><span>Hide fixed</span></label>
+      </div>
+      <ol class="panels fix-list" id="fixList">${issues.map((c, i) => fixItem(c, i + 1, done.has(c.id))).join('')}</ol>
+      <p class="empty" id="fixEmpty" hidden>No issues match these filters.</p>
+    </section>`;
+  }
+
+  function fixItem(c, rank, isDone) {
+    return `<li class="fix-item s-${c.status}${isDone ? ' is-done' : ''}" data-id="${esc(c.id)}" data-status="${c.status}" data-area="${c.area}" tabindex="-1">
+      <label class="fix-tick"><input type="checkbox" ${isDone ? 'checked' : ''} aria-label="Mark fixed: ${esc(c.title)}"><span class="measured rank">${rank}</span></label>
+      <div class="fix-main">
+        <div class="fix-title">${sicon(c.status)}<span>${esc(c.title)}</span></div>
+        <div class="fix-meta">${areaChip(c.area)}<span class="chip s-${c.status}">${STATUS_LABEL[c.status]}</span><span class="chip impact i-${c.impact}">${esc(c.impact.charAt(0).toUpperCase() + c.impact.slice(1))} impact</span></div>
+        <p class="fix-found"><b>Found:</b> ${esc(c.found)}</p>
+        ${c.fix ? `<p class="check-fix"><b>Fix:</b> ${esc(c.fix)}</p>` : ''}
+        <details class="fix-why"><summary>Why it matters${svg(ICONS.chev, 'chev')}</summary>
+          <p>${esc(c.why)}</p>
+          <p class="check-src">Source: <a href="${safeHref(c.source?.url)}" target="_blank" rel="noopener">${esc(c.source?.label)}</a></p>
+        </details>
+      </div>
+    </li>`;
+  }
+
+  function fixState() {
+    const ff = results.querySelector('[data-ff][aria-pressed="true"]')?.dataset.ff || 'all';
+    const fa = results.querySelector('[data-fa][aria-pressed="true"]')?.dataset.fa || 'all';
+    const hide = $('#hideDone')?.checked;
+    let shown = 0;
+    const items = [...results.querySelectorAll('#fixList .fix-item')];
+    items.forEach((el) => {
+      const ok = (ff === 'all' || el.dataset.status === ff) && (fa === 'all' || el.dataset.area === fa) && !(hide && el.classList.contains('is-done'));
+      el.hidden = !ok; if (ok) shown++;
+    });
+    const empty = $('#fixEmpty'); if (empty) empty.hidden = shown > 0;
+    const done = items.filter((el) => el.classList.contains('is-done')).length;
+    const cnt = $('#fixCount'), bar = $('#fixBar');
+    if (cnt) cnt.textContent = `${done} of ${items.length} fixed`;
+    if (bar) bar.style.width = (items.length ? (done / items.length) * 100 : 0) + '%';
+  }
+
+  function openFixList({ status = 'all', area = 'all', id = null } = {}) {
+    selectTab('fix');
+    const press = (attr, val) => results.querySelectorAll(`[${attr}]`).forEach((x) => x.setAttribute('aria-pressed', x.getAttribute(attr) === val));
+    press('data-ff', results.querySelector(`[data-ff="${status}"]`) ? status : 'all');
+    press('data-fa', results.querySelector(`[data-fa="${area}"]`) ? area : 'all');
+    if (id) { const hd = $('#hideDone'); if (hd) hd.checked = false; }
+    fixState();
+    const target = id ? results.querySelector(`#fixList .fix-item[data-id="${CSS.escape(id)}"]`) : $('#panel-fix');
+    if (!target) return;
+    const top = target.getBoundingClientRect().top + window.scrollY - (id ? 140 : 120);
+    window.scrollTo({ top, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    if (id) {
+      target.focus({ preventScroll: true });
+      target.classList.remove('flash'); void target.offsetWidth; target.classList.add('flash');
+    }
+  }
+
+  function issueRows() {
+    return [...results.querySelectorAll('#fixList .fix-item')].map((el, i) => {
+      const c = report.checks.find((x) => x.id === el.dataset.id);
+      return { rank: i + 1, done: el.classList.contains('is-done'), c };
+    });
+  }
+  function checklistText() {
+    const area = (a) => (a === 'seo' ? 'Search' : 'AI');
+    return `# Issues to fix: ${report.url}\nChecked ${aest(report.requestedAt)}\n\n` + issueRows().map(({ rank, done, c }) =>
+      `- [${done ? 'x' : ' '}] ${rank}. **${c.title}** (${area(c.area)}, ${STATUS_LABEL[c.status].toLowerCase()}, ${c.impact} impact)\n  - Found: ${c.found}\n  - Fix: ${c.fix || ''}\n  - Source: ${c.source?.url || ''}`).join('\n');
+  }
+  function checklistCsv() {
+    const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const head = ['Rank', 'Fixed', 'Status', 'Area', 'Impact', 'Issue', 'Found', 'Fix', 'Why it matters', 'Source'];
+    const rows = issueRows().map(({ rank, done, c }) => [rank, done ? 'yes' : 'no', STATUS_LABEL[c.status], c.area === 'seo' ? 'Search' : 'AI', c.impact, c.title, c.found, c.fix, c.why, c.source?.url]);
+    return [head, ...rows].map((r) => r.map(q).join(',')).join('\r\n');
   }
 
   /* ---------- Page map ---------- */
@@ -384,11 +518,45 @@
   }
 
   /* ---------- Interactions ---------- */
+  function selectTab(id) {
+    results.querySelectorAll('.tab').forEach((x) => x.setAttribute('aria-selected', x.dataset.tab === id));
+    results.querySelectorAll('.panel').forEach((p) => (p.hidden = p.id !== 'panel-' + id));
+  }
+
   function wire() {
-    results.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => {
-      results.querySelectorAll('.tab').forEach((x) => x.setAttribute('aria-selected', x === t));
-      results.querySelectorAll('.panel').forEach((p) => (p.hidden = p.id !== 'panel-' + t.dataset.tab));
-    }));
+    results.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => selectTab(t.dataset.tab)));
+    results.querySelectorAll('[data-open-fix]').forEach((b) => b.addEventListener('click', () =>
+      openFixList({ status: b.dataset.status, area: b.dataset.area, id: b.dataset.id })));
+    ['data-ff', 'data-fa'].forEach((attr) => results.querySelectorAll(`[${attr}]`).forEach((b) => b.addEventListener('click', () => {
+      results.querySelectorAll(`[${attr}]`).forEach((x) => x.setAttribute('aria-pressed', x === b));
+      fixState();
+    })));
+    const hd = $('#hideDone'); if (hd) hd.addEventListener('change', fixState);
+    const list = $('#fixList');
+    if (list) list.addEventListener('change', (e) => {
+      const item = e.target.closest('.fix-item');
+      if (!item || e.target.type !== 'checkbox') return;
+      item.classList.toggle('is-done', e.target.checked);
+      const done = loadDone(report);
+      e.target.checked ? done.add(item.dataset.id) : done.delete(item.dataset.id);
+      saveDone(report, done);
+      fixState();
+    });
+    fixState();
+    const flash = (btn, msg, label) => { btn.textContent = msg; setTimeout(() => (btn.textContent = label), 1800); };
+    const cf = $('#copyFix');
+    if (cf) cf.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(checklistText()); flash(cf, 'Copied', 'Copy checklist'); } catch { flash(cf, 'Copy failed', 'Copy checklist'); }
+    });
+    const csv = $('#csvFix');
+    if (csv) csv.addEventListener('click', () => {
+      const blob = new Blob(['\ufeff' + checklistCsv()], { type: 'text/csv;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'issues-' + new URL(report.url).hostname.replace(/[^a-z0-9.-]/gi, '') + '.csv';
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    });
     results.querySelectorAll('[data-filter]').forEach((b) => b.addEventListener('click', () => {
       results.querySelectorAll('[data-filter]').forEach((x) => x.setAttribute('aria-pressed', x === b));
       const f = b.dataset.filter;

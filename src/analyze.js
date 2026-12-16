@@ -401,8 +401,8 @@ function summarise(checks, scores) {
     answer,
     pillars: [
       { tone: 'pass', heading: 'What is working', points: wins.slice(0, 4).map((c) => ({ title: c.title, detail: c.found, area: c.area })) },
-      { tone: 'fail', heading: 'What is holding it back', points: problems.slice(0, 4).map((c) => ({ title: c.title, detail: c.found, area: c.area, status: c.status })) },
-      { tone: 'info', heading: 'Fix first', points: problems.filter((c) => c.impact !== 'low').slice(0, 4).map((c) => ({ title: c.fix, detail: c.title, area: c.area, impact: c.impact })) },
+      { tone: 'fail', heading: 'What is holding it back', points: problems.slice(0, 4).map((c) => ({ id: c.id, title: c.title, detail: c.found, area: c.area, status: c.status })) },
+      { tone: 'info', heading: 'Fix first', points: problems.filter((c) => c.impact !== 'low').slice(0, 4).map((c) => ({ id: c.id, title: c.fix, detail: c.title, area: c.area, impact: c.impact })) },
     ],
   };
 }
