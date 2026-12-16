@@ -97,7 +97,7 @@ async function analyse(input, { renderJs = true } = {}) {
   add('seo', 'Crawl & index', 'robots-search', 'robots.txt allows search engine crawlers',
     !robotsFound ? 'warn' : gbot.allowed && bbot.allowed ? 'pass' : 'fail',
     !robotsFound ? `No robots.txt at ${origin}/robots.txt (everything is crawlable by default)` :
-      `Googlebot: ${gbot.allowed ? 'allowed' : 'blocked by ' + gbot.rule} · Bingbot: ${bbot.allowed ? 'allowed' : 'blocked by ' + bbot.rule}`,
+      `Googlebot: ${gbot.allowed ? 'allowed' : 'blocked by ' + gbot.rule}; Bingbot: ${bbot.allowed ? 'allowed' : 'blocked by ' + bbot.rule}`,
     'Blocked URLs cannot be crawled, so their content cannot rank. Bing’s index also grounds Copilot and other AI answers.',
     robotsFound ? 'Remove the Disallow rule that matches this path for Googlebot / Bingbot.' : 'Add a robots.txt that allows crawling and declares your sitemap.',
     robotsFound ? 'high' : 'low', S.robots);
@@ -173,7 +173,7 @@ async function analyse(input, { renderJs = true } = {}) {
   add('seo', 'Links', 'anchor-text', 'Links use descriptive anchor text',
     vague.length + emptyLinks.length === 0 ? 'pass' : vague.length + emptyLinks.length > 5 ? 'fail' : 'warn',
     `${raw.links.length} links (${internal} internal, ${raw.links.length - internal} external)` +
-      (vague.length ? ` · ${vague.length} vague (e.g. “${vague[0].text}”)` : '') + (emptyLinks.length ? ` · ${emptyLinks.length} with no text` : ''),
+      (vague.length ? `; ${vague.length} vague (e.g. “${vague[0].text}”)` : '') + (emptyLinks.length ? `; ${emptyLinks.length} with no text` : ''),
     'Anchor text tells crawlers what the linked page is about. Empty or generic anchors waste that signal.',
     'Rewrite links so the text describes the destination, and give icon-only links an aria-label.', 'low', S.links);
 
@@ -202,7 +202,7 @@ async function analyse(input, { renderJs = true } = {}) {
   const ttfb = page.ttfbMs || page.timeMs;
   add('seo', 'Mobile & technical', 'speed', 'Server responds quickly',
     ttfb <= 800 ? 'pass' : ttfb <= 1800 ? 'warn' : 'fail',
-    `First response in ${(ttfb / 1000).toFixed(2)}s · HTML ${(raw.htmlBytes / 1024).toFixed(0)} KB${page.headers['content-encoding'] ? ` (${page.headers['content-encoding']})` : ' (not compressed)'}`,
+    `First response in ${(ttfb / 1000).toFixed(2)}s; HTML ${(raw.htmlBytes / 1024).toFixed(0)} KB${page.headers['content-encoding'] ? ` (${page.headers['content-encoding']})` : ' (not compressed)'}`,
     'Slow server responses delay everything else and can reduce crawl rate. web.dev rates TTFB ≤0.8s as good. (Measured from this server, so treat as indicative.)',
     'Use caching / a CDN and reduce server processing time.', 'medium', S.ttfb);
 
@@ -225,7 +225,7 @@ async function analyse(input, { renderJs = true } = {}) {
   const hasOg = raw.og['og:title'] && raw.og['og:description'] && raw.og['og:image'];
   add('seo', 'Search snippet', 'social', 'Social sharing tags (Open Graph) are complete',
     hasOg ? 'pass' : Object.keys(raw.og).length ? 'warn' : 'warn',
-    ['og:title', 'og:description', 'og:image'].map((k) => `${k} ${raw.og[k] ? '✓' : '✗'}`).join(' · ') + (raw.twitter['twitter:card'] ? ` · twitter:card ${raw.twitter['twitter:card']}` : ''),
+    ['og:title', 'og:description', 'og:image'].map((k) => `${k} ${raw.og[k] ? '✓' : '✗'}`).join('; ') + (raw.twitter['twitter:card'] ? `; twitter:card ${raw.twitter['twitter:card']}` : ''),
     'Open Graph tags control the title, description and image when the page is shared or previewed in chat apps.',
     'Add og:title, og:description, og:image (1200×630) and twitter:card.', 'low', S.og);
 
@@ -242,7 +242,7 @@ async function analyse(input, { renderJs = true } = {}) {
   add('aeo', 'AI access', 'ai-robots', 'AI answer engines may crawl this page',
     blockedSearchAi.length === 0 ? 'pass' : blockedSearchAi.length >= searchAi.length / 2 ? 'fail' : 'warn',
     (blockedSearchAi.length ? `Blocked: ${blockedSearchAi.map((c) => c.token).join(', ')}` : `All ${searchAi.length} AI search/user agents allowed`) +
-      (blockedTraining.length ? ` · training crawlers blocked: ${blockedTraining.map((c) => c.token).join(', ')}` : ''),
+      (blockedTraining.length ? `; training crawlers blocked: ${blockedTraining.map((c) => c.token).join(', ')}` : ''),
     'AI search bots (OAI-SearchBot, Claude-SearchBot, PerplexityBot) and user-triggered fetchers decide whether your page can be cited in AI answers. Blocking training crawlers (GPTBot, ClaudeBot, CCBot) is a separate business choice.',
     'Allow the AI search and user agents in robots.txt. Training crawlers can stay blocked if you prefer.', 'high', S.aiBots);
 
@@ -250,7 +250,7 @@ async function analyse(input, { renderJs = true } = {}) {
   const blockedByServer = htmlBot.filter((b) => b.status === 0 || b.status >= 400 || (page.status === 200 && b.status !== 200));
   add('aeo', 'AI access', 'ai-firewall', 'Server / CDN serves the page to AI crawlers',
     blockedByServer.length === 0 ? 'pass' : blockedByServer.length === htmlBot.length ? 'fail' : 'warn',
-    botResults.map((b) => `${b.name}: ${b.status || 'error'}`).join(' · '),
+    botResults.map((b) => `${b.name}: ${b.status || 'error'}`).join('; '),
     'Firewalls and CDNs (for example Cloudflare, which blocks AI crawlers by default for new domains since July 2025) can block AI bots even when robots.txt allows them. Caveat: this test spoofs the user-agent from our server, and some CDNs verify bots by IP, so a block here is a strong hint, not proof.',
     'Check your CDN / WAF bot settings and allow verified AI search crawlers.', 'high', S.cdnBots);
 
@@ -268,7 +268,7 @@ async function analyse(input, { renderJs = true } = {}) {
   } else {
     add('aeo', 'AI access', 'js-dependency', 'Content is in the HTML (no JavaScript needed)',
       raw.appShell && rawWords < 150 ? 'hidden' : rawWords >= 150 ? 'pass' : 'warn',
-      `${rawWords.toLocaleString()} words in the raw HTML${raw.appShell ? ' · page looks like a JavaScript app shell' : ''}${renderRes.reason ? ` · JS comparison not run: ${renderRes.reason}` : renderRes.error ? ` · rendering failed: ${renderRes.error}` : ''}`,
+      `${rawWords.toLocaleString()} words in the raw HTML${raw.appShell ? '; page looks like a JavaScript app shell' : ''}${renderRes.reason ? `; JS comparison not run: ${renderRes.reason}` : renderRes.error ? `; rendering failed: ${renderRes.error}` : ''}`,
       'The major AI crawlers do not execute JavaScript, so content must be present in the initial HTML.',
       'Server-side render or pre-render the main content.', 'high', S.jsAi);
   }
@@ -312,7 +312,7 @@ async function analyse(input, { renderJs = true } = {}) {
   const external = raw.links.filter((l) => !l.internal).length;
   add('aeo', 'Answer readiness', 'evidence', 'Claims backed by statistics and sources',
     stats >= 3 && external >= 2 ? 'pass' : stats + external >= 2 ? 'warn' : 'fail',
-    `${stats} statistics / figures · ${external} outbound links to sources`,
+    `${stats} statistics / figures; ${external} outbound links to sources`,
     'In the GEO study (Aggarwal et al., KDD 2024), adding statistics, quotations and cited sources raised visibility in generative engine answers by up to ~40%.',
     'Add specific numbers, quotes from experts and links to credible sources that support your claims.', 'medium', S.geo);
 
@@ -338,7 +338,7 @@ async function analyse(input, { renderJs = true } = {}) {
 
   add('aeo', 'Trust & entity', 'freshness', 'Publish / update dates are exposed',
     raw.dates.modified || raw.dates.published ? 'pass' : raw.dates.timeTags ? 'warn' : 'warn',
-    [raw.dates.published && `published ${String(raw.dates.published).slice(0, 10)}`, raw.dates.modified && `modified ${String(raw.dates.modified).slice(0, 10)}`, raw.dates.timeTags && `${raw.dates.timeTags} <time> tag(s)`].filter(Boolean).join(' · ') || 'No machine-readable dates',
+    [raw.dates.published && `published ${String(raw.dates.published).slice(0, 10)}`, raw.dates.modified && `modified ${String(raw.dates.modified).slice(0, 10)}`, raw.dates.timeTags && `${raw.dates.timeTags} <time> tag(s)`].filter(Boolean).join('; ') || 'No machine-readable dates',
     'Dates let search and AI systems prefer current information, which matters most for time-sensitive topics.',
     'Add datePublished / dateModified to your schema and a visible “Updated” date.', 'low', S.dates);
 

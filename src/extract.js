@@ -90,7 +90,7 @@ function pageBlocks($, root) {
       if ($el.parents('nav').length) return;
       const ls = $el.find('a').map((_, a) => clean($(a).text())).get().filter(Boolean);
       if (!ls.length) return;
-      blocks.push({ tag, region: 'nav', hidden: isHiddenEl($, el), items: ls.length, text: ls.slice(0, 8).join(' · ').slice(0, 140) });
+      blocks.push({ tag, region: 'nav', hidden: isHiddenEl($, el), items: ls.length, text: ls.slice(0, 8).join(', ').slice(0, 140) });
       return;
     }
     if ($el.parents('nav').length) return;
@@ -116,7 +116,7 @@ function pageBlocks($, root) {
       b.text = $el.attr('title') || $el.attr('src') || '';
       b.issue = 'Embedded content is not read by most crawlers. Add a transcript or summary in the HTML.';
     } else if (tag === 'form') {
-      b.text = clean($el.find('label,button,[type=submit]').map((_, x) => $(x).text() || $(x).attr('value')).get().join(' · ')).slice(0, 100) || 'Form';
+      b.text = clean($el.find('label,button,[type=submit]').map((_, x) => $(x).text() || $(x).attr('value')).get().join(', ')).slice(0, 100) || 'Form';
     } else if (tag === 'table') {
       b.text = clean($el.find('caption,th').first().text() || $el.text()).slice(0, 120);
       b.rows = $el.find('tr').length;
