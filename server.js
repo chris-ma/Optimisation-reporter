@@ -21,12 +21,16 @@ app.post('/api/analyse', async (req, res) => {
   }
 });
 
-const PORT = Number(process.env.PORT) || 3000;
-const server = app.listen(PORT, () => {
-  console.log(`Optimisation Reporter running at http://localhost:${PORT}`);
-  console.log(render.available() ? 'JavaScript rendering: enabled (Playwright found)' : 'JavaScript rendering: disabled (run "npm run setup:render" to enable)');
-});
+// On Vercel the platform imports the app; locally we listen on a port.
+if (require.main === module) {
+  const PORT = Number(process.env.PORT) || 3000;
+  const server = app.listen(PORT, () => {
+    console.log(`Optimisation Reporter running at http://localhost:${PORT}`);
+    console.log(render.available() ? 'JavaScript rendering: enabled (Playwright found)' : 'JavaScript rendering: disabled (run "npm run setup:render" to enable)');
+  });
+  const shutdown = async () => { await render.close(); server.close(() => process.exit(0)); };
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
+}
 
-const shutdown = async () => { await render.close(); server.close(() => process.exit(0)); };
-process.on('SIGINT', shutdown);
-process.on('SIGTERM', shutdown);
+module.exports = app;
