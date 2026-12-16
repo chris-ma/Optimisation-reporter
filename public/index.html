@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Optimisation Reporter: SEO & AI visibility</title>
+  <meta name="description" content="Paste a URL to see what search engines and LLMs see on your page, what works, what is broken and what to fix first.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='%2368e1fd'/><stop offset='1' stop-color='%238b5cf6'/></linearGradient></defs><rect width='32' height='32' rx='8' fill='url(%23g)'/><circle cx='14' cy='14' r='6' fill='none' stroke='white' stroke-width='3'/><path d='M18.5 18.5 24 24' stroke='white' stroke-width='3' stroke-linecap='round'/></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="bg-orbs" aria-hidden="true"><span></span><span></span><span></span></div>
+
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Optimisation Reporter home">
+      <span class="brand-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.5"/><path d="M15 15l5 5"/></svg></span>
+      <span>Optimisation <b>Reporter</b></span>
+    </a>
+    <div class="topbar-actions" id="topActions" hidden>
+      <button class="btn-ghost" id="newBtn" type="button">New analysis</button>
+      <button class="btn-ghost" id="printBtn" type="button">Save as PDF</button>
+    </div>
+  </header>
+
+  <main id="app">
+    <!-- Hero / search -->
+    <section class="hero" id="hero">
+      <p class="eyebrow">SEO · AEO · LLM visibility</p>
+      <h1>See your page the way <span class="grad">search engines</span> and <span class="grad alt">AI</span> see it.</h1>
+      <p class="lede">Paste a URL. Get a colour-coded view of what is working, what is broken, and what crawlers cannot see at all, with the fixes ranked.</p>
+
+      <form class="search" id="form" autocomplete="off">
+        <div class="search-field">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>
+          <input id="url" name="url" type="text" inputmode="url" placeholder="https://example.com/your-page" aria-label="Page URL" required>
+          <button class="btn-primary" type="submit" id="go"><span>Analyse</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+        </div>
+        <label class="toggle">
+          <input type="checkbox" id="render" checked>
+          <span class="toggle-track"><span class="toggle-thumb"></span></span>
+          <span>Render JavaScript to compare what Google sees vs. what AI crawlers see</span>
+        </label>
+      </form>
+
+      <div class="legend legend-hero" aria-label="Colour key">
+        <span class="lg pass"><i></i>Working</span>
+        <span class="lg warn"><i></i>Needs improvement</span>
+        <span class="lg fail"><i></i>Not working</span>
+        <span class="lg hidden"><i></i>Not visible to crawlers</span>
+      </div>
+      <p class="error" id="error" role="alert" hidden></p>
+    </section>
+
+    <!-- Loading -->
+    <section class="loading card" id="loading" hidden aria-live="polite">
+      <div class="radar"><span></span><span></span><span></span></div>
+      <div>
+        <h2>Analysing <span id="loadingUrl"></span></h2>
+        <ol class="steps" id="steps">
+          <li>Fetching the page like a browser</li>
+          <li>Reading robots.txt, sitemap and llms.txt</li>
+          <li>Requesting the page as Googlebot, GPTBot, ClaudeBot and PerplexityBot</li>
+          <li>Rendering JavaScript to find hidden content</li>
+          <li>Scoring 35+ SEO and AEO checks</li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- Results -->
+    <section id="results" hidden></section>
+  </main>
+
+  <footer class="foot">Checks cite their sources. Scores are indicative, not a ranking guarantee.</footer>
+  <script src="app.js"></script>
+</body>
+</html>

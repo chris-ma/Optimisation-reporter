@@ -1,0 +1,23 @@
+{
+  "name": "optimisation-reporter",
+  "version": "1.0.0",
+  "description": "Paste a URL and see what search engines and LLMs see: colour-coded SEO and AEO report with fixes.",
+  "main": "server.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "setup:render": "npm install --no-save playwright && npx playwright install chromium",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=18.17"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "cheerio": "^1.2.0",
+    "express": "^4.22.3",
+    "turndown": "^7.2.5",
+    "undici": "^6.29.2"
+  }
+}

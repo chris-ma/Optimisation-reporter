@@ -1,0 +1,38 @@
+'use strict';
+// Citations shown next to every check so each recommendation can be verified.
+
+const g = 'https://developers.google.com/search/docs';
+module.exports = {
+  httpStatus: { label: 'Google: HTTP status codes and Search', url: `${g}/crawling-indexing/http-network-errors` },
+  redirects: { label: 'Google: Redirects and Google Search', url: `${g}/crawling-indexing/301-redirects` },
+  https: { label: 'Google: Page experience', url: `${g}/appearance/page-experience` },
+  noindex: { label: 'Google: Block indexing with noindex', url: `${g}/crawling-indexing/block-indexing` },
+  robots: { label: 'Google: Introduction to robots.txt (RFC 9309)', url: `${g}/crawling-indexing/robots/intro` },
+  sitemap: { label: 'Google: Sitemaps overview', url: `${g}/crawling-indexing/sitemaps/overview` },
+  canonical: { label: 'Google: Consolidate duplicate URLs', url: `${g}/crawling-indexing/consolidate-duplicate-urls` },
+  title: { label: 'Google: Influencing title links', url: `${g}/appearance/title-link` },
+  description: { label: 'Google: Control your snippets', url: `${g}/appearance/snippet` },
+  headings: { label: 'Google: SEO Starter Guide', url: `${g}/fundamentals/seo-starter-guide` },
+  helpful: { label: 'Google: Creating helpful, people-first content', url: `${g}/fundamentals/creating-helpful-content` },
+  imageAlt: { label: 'Google: Image SEO best practices', url: `${g}/appearance/google-images` },
+  links: { label: 'Google: Link best practices', url: `${g}/crawling-indexing/links-crawlable` },
+  mobile: { label: 'Google: Mobile-first indexing', url: `${g}/crawling-indexing/mobile/mobile-sites-mobile-first-indexing` },
+  lang: { label: 'MDN: the lang attribute', url: 'https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/lang' },
+  charset: { label: 'W3C: Declaring character encodings in HTML', url: 'https://www.w3.org/International/questions/qa-html-encoding-declarations' },
+  ttfb: { label: 'web.dev: Time to First Byte', url: 'https://web.dev/articles/ttfb' },
+  favicon: { label: 'Google: Favicon in search results', url: `${g}/appearance/favicon-in-search` },
+  structuredData: { label: 'Google: Intro to structured data', url: `${g}/appearance/structured-data/intro-structured-data` },
+  og: { label: 'The Open Graph protocol', url: 'https://ogp.me/' },
+  hreflang: { label: 'Google: Localized versions (hreflang)', url: `${g}/specialty/international/localized-versions` },
+  aiBots: { label: 'OpenAI: Overview of OpenAI crawlers', url: 'https://platform.openai.com/docs/bots' },
+  cdnBots: { label: 'Cloudflare: AI crawlers blocked by default (Jul 2025)', url: 'https://blog.cloudflare.com/content-independence-day-no-ai-crawl-without-compensation/' },
+  jsAi: { label: 'Vercel: The rise of the AI crawler (AI bots do not render JS)', url: 'https://vercel.com/blog/the-rise-of-the-ai-crawler' },
+  llmsTxt: { label: 'llmstxt.org proposal', url: 'https://llmstxt.org/' },
+  semantic: { label: 'MDN: Semantics in HTML', url: 'https://developer.mozilla.org/en-US/docs/Glossary/Semantics' },
+  aiFeatures: { label: 'Google: AI features and your website', url: `${g}/appearance/ai-features` },
+  geo: { label: 'Aggarwal et al., “GEO: Generative Engine Optimization” (KDD 2024)', url: 'https://arxiv.org/abs/2311.09735' },
+  readability: { label: 'Flesch reading-ease test', url: 'https://en.wikipedia.org/wiki/Flesch%E2%80%93Kincaid_readability_tests' },
+  organization: { label: 'Google: Organization structured data', url: `${g}/appearance/structured-data/organization` },
+  dates: { label: 'Google: Publication dates', url: `${g}/appearance/publication-dates` },
+  hiddenText: { label: 'Google: Spam policies (hidden text)', url: `${g}/essentials/spam-policies#hidden-text-and-links` },
+};
